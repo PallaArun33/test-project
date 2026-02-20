@@ -1,0 +1,87 @@
+.home-content,
+.dashboard-content,
+.page-content {
+  background: white;
+  padding: 2rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.home-content h1,
+.dashboard-content h1,
+.page-content h1 {
+  color: #2c3e50;
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  border-bottom: 2px solid #3498db;
+  padding-bottom: 0.5rem;
+}
+
+.welcome-card {
+  background: #f8f9fa;
+  padding: 1.5rem;
+  border-radius: 6px;
+  border-left: 4px solid #3498db;
+  margin: 1rem 0;
+}
+
+.welcome-card h2 {
+  color: #2c3e50;
+  margin-top: 0;
+}
+
+.user-info,
+.info {
+  background: #f8f9fa;
+  padding: 1.5rem;
+  border-radius: 6px;
+  margin: 1rem 0;
+}
+
+.user-info h2,
+.info h2 {
+  color: #2c3e50;
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.user-info p,
+.info p {
+  margin: 0.5rem 0;
+  color: #34495e;
+}
+
+.success {
+  background-color: #d4edda;
+  color: #155724;
+  padding: 1rem;
+  border-radius: 4px;
+  border: 1px solid #c3e6cb;
+  margin: 1rem 0;
+}
+
+.error {
+  background-color: #f8d7da;
+  color: #721c24;
+  padding: 1rem;
+  border-radius: 4px;
+  border: 1px solid #f5c6cb;
+  margin: 1rem 0;
+}
+
+.placeholder {
+  background: #ecf0f1;
+  padding: 3rem;
+  border-radius: 6px;
+  text-align: center;
+  color: #7f8c8d;
+  margin: 2rem 0;
+}
+
+@media (max-width: 768px) {
+  .home-content,
+  .dashboard-content,
+  .page-content {
+    padding: 1rem;
+  }
+}
