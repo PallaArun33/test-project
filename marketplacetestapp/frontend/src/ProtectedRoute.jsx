@@ -5,23 +5,54 @@ import { AuthContext } from './AuthContext';
 export function ProtectedRoute({ children, requiredRole }) {
   const auth = useContext(AuthContext);
 
-  if (!auth.isInitialized) {
-    return <div className="container"><p>Loading...</p></div>;
+  console.log('ProtectedRoute render:', {
+    loading: auth.loading,
+    isInitialized: auth.isInitialized,
+    isAuthenticated: auth.isAuthenticated,
+    user: auth.user,
+    roles: auth.roles
+  });
+
+  if (auth.loading || !auth.isInitialized) {
+    return (
+      <div className="container" style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        height: '100vh' 
+      }}>
+        <div>Loading protected resource...</div>
+      </div>
+    );
   }
 
   if (!auth.isAuthenticated) {
-    return <Navigate to="/login" />;
+    return <Navigate to="/login" replace />;
   }
 
-  // Handle both Keycloak roles and hardcoded user roles
-  const userRoles = auth.user?.realm_access?.roles || [];
-  if (requiredRole && !userRoles.includes(requiredRole)) {
-    return (
-      <div className="container">
-        <h1>Access Denied</h1>
-        <div className="error">You do not have the required role: {requiredRole}</div>
-      </div>
-    );
+  // Check role requirements if specified
+  if (requiredRole) {
+    // For marketplace app, any authenticated user gets marketplace_user role
+    if (requiredRole === 'marketplace_user') {
+      // Always allow authenticated users to access marketplace features
+      return children;
+    }
+
+    // For other specific roles, check the roles array
+    const userRoles = auth.roles || [];
+    
+    if (!userRoles.includes(requiredRole)) {
+      return (
+        <div className="container">
+          <h1>Access Denied</h1>
+          <div className="error">
+            You do not have the required role: {requiredRole}
+            <br />
+            Your roles: {userRoles.join(', ') || 'marketplace_user'}
+          </div>
+        </div>
+      );
+    }
   }
 
   return children;

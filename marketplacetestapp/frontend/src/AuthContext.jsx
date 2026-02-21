@@ -1,5 +1,4 @@
 import React, { createContext, useState, useEffect, useRef } from 'react';
-import keycloak from './keycloak';
 
 export const AuthContext = createContext();
 
@@ -8,7 +7,9 @@ export function AuthProvider({ children }) {
     isInitialized: false,
     isAuthenticated: false,
     user: null,
-    token: null,
+    roles: [],
+    loading: true,
+    token: null // Add token to state
   });
   const initStarted = useRef(false);
 
@@ -19,104 +20,231 @@ export function AuthProvider({ children }) {
     }
     initStarted.current = true;
 
-    // Check if coming from admin app with cross-app token in URL
+    // Check for OAuth callback with state verification
     const urlParams = new URLSearchParams(window.location.search);
-    const crossAppToken = urlParams.get('crossAppToken');
-
-    if (crossAppToken) {
-      // Exchange the admin token for a marketplace token via backend
-      fetch('http://localhost:5002/api/auth/cross-app-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: crossAppToken }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.token) {
-            const decodedToken = JSON.parse(atob(data.token.split('.')[1]));
-            setAuth({
-              isInitialized: true,
-              isAuthenticated: true,
-              user: decodedToken,
-              token: data.token,
-            });
-          } else {
-            console.error('Cross-app verification failed:', data.error);
-            setAuth((prev) => ({ ...prev, isInitialized: true }));
-          }
-          // Clean the URL - remove crossAppToken parameter
-          const cleanUrl = window.location.pathname;
-          window.history.replaceState({}, '', cleanUrl);
-        })
-        .catch((error) => {
-          console.error('Cross-app verification error:', error);
-          setAuth((prev) => ({ ...prev, isInitialized: true }));
-          const cleanUrl = window.location.pathname;
-          window.history.replaceState({}, '', cleanUrl);
-        });
-      return;
-    }
-
-    // Check if user is already logged in via localStorage (hardcoded user)
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-
-    if (storedToken && storedUser) {
-      try {
-        const decodedToken = JSON.parse(atob(storedToken.split('.')[1]));
-        setAuth({
-          isInitialized: true,
-          isAuthenticated: true,
-          user: decodedToken,
-          token: storedToken,
-        });
+    const state = urlParams.get('state');
+    const authSuccess = urlParams.get('auth');
+    
+    if (state) {
+      // Verify state parameter
+      const storedState = sessionStorage.getItem('oauth_state');
+      if (state !== storedState) {
+        console.error('OAuth state mismatch');
+        window.location.href = '/login?error=state_mismatch';
         return;
-      } catch (error) {
-        console.error('Error parsing stored token:', error);
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
       }
+      // Clear stored state
+      sessionStorage.removeItem('oauth_state');
     }
 
-    // Try Keycloak initialization
-    keycloak
-      .init({
-        onLoad: 'check-sso',
-        silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
-        pkceMethod: 'S256'
-      })
-      .then((authenticated) => {
-        setAuth({
-          isInitialized: true,
-          isAuthenticated: authenticated,
-          user: authenticated ? keycloak.tokenParsed : null,
-          token: authenticated ? keycloak.token : null,
-        });
-      })
-      .catch(() => {
-        setAuth((prev) => ({ ...prev, isInitialized: true }));
-      });
+    // Clean URL if it has OAuth parameters
+    if (state || authSuccess) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    checkAuthStatus();
   }, []);
 
-  const login = () => {
-    keycloak.login();
+  const checkAuthStatus = async () => {
+    try {
+      console.log('Checking auth status...');
+      
+      // First try to get token from localStorage
+      let storedToken = localStorage.getItem('marketplace_auth_token');
+      
+      // Check authentication status via /auth/me endpoint
+      // This will check for HttpOnly session cookie
+      const response = await fetch('http://localhost:5003/auth/me', {
+        method: 'GET',
+        credentials: 'include', // Include cookies
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      console.log('Auth response status:', response.status);
+      console.log('Auth response headers:', Object.fromEntries(response.headers.entries()));
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log('Auth success, user data:', data);
+        
+        // Use stored token or fetch from server if not available
+        let token = storedToken;
+        if (!token) {
+          try {
+            const tokenResponse = await fetch('http://localhost:5003/auth/token', {
+              method: 'GET',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json'
+              }
+            });
+            
+            if (tokenResponse.ok) {
+              const tokenData = await tokenResponse.json();
+              token = tokenData.token;
+              // Store token in localStorage for future use
+              localStorage.setItem('marketplace_auth_token', token);
+            }
+          } catch (tokenError) {
+            console.error('Failed to fetch session token:', tokenError);
+          }
+        }
+        
+        setAuth(prevAuth => ({
+          ...prevAuth,
+          isInitialized: true,
+          isAuthenticated: true,
+          user: data.user,
+          roles: data.roles || ['marketplace_user'], // Store the roles array with fallback
+          loading: false,
+          token: token
+        }));
+      } else {
+        // Not authenticated - this is expected when not logged in
+        console.log('Not authenticated (expected when not logged in)');
+        const errorText = await response.text();
+        console.log('Auth error response:', errorText);
+        
+        // Clear stored token
+        localStorage.removeItem('marketplace_auth_token');
+        
+        setAuth(prevAuth => ({
+          ...prevAuth,
+          isInitialized: true,
+          isAuthenticated: false,
+          user: null,
+          roles: [],
+          loading: false,
+          token: null
+        }));
+      }
+    } catch (error) {
+      console.error('Auth check failed with network error:', error);
+      
+      // Clear stored token on error
+      localStorage.removeItem('marketplace_auth_token');
+      
+      setAuth(prevAuth => ({
+        ...prevAuth,
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        roles: [],
+        loading: false,
+        token: null
+      }));
+    }
   };
 
-  const logout = () => {
-    // Clear localStorage
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+  const loginWithSocial = (provider) => {
+    // Generate state for security
+    const state = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    
+    // Store state in sessionStorage for verification
+    sessionStorage.setItem('oauth_state', state);
+    
+    // Redirect directly to Keycloak's authentication with identity provider hint
+    if (provider === 'google') {
+      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
+        `?client_id=marketplace-test-client` +
+        `&redirect_uri=${encodeURIComponent('http://localhost:5003/auth/callback')}` +
+        `&response_type=code` +
+        `&scope=openid%20profile%20email` +
+        `&state=${state}` +
+        `&kc_idp_hint=google`;
+      
+      window.location.href = keycloakAuthUrl;
+    } else if (provider === 'facebook') {
+      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
+        `?client_id=marketplace-test-client` +
+        `&redirect_uri=${encodeURIComponent('http://localhost:5003/auth/callback')}` +
+        `&response_type=code` +
+        `&scope=openid%20profile%20email` +
+        `&state=${state}` +
+        `&kc_idp_hint=facebook`;
+      
+      window.location.href = keycloakAuthUrl;
+    } else {
+      // Fallback to backend endpoint for other providers
+      window.location.href = `http://localhost:5003/auth/${provider}`;
+    }
+  };
 
-    // Clear auth state
-    setAuth({
-      isInitialized: true,
-      isAuthenticated: false,
-      user: null,
-      token: null,
-    });
+  const loginWithCredentials = async (username, password) => {
+    try {
+      const response = await fetch('http://localhost:5003/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+      });
 
-    // Logout from Keycloak with redirect
-    keycloak.logout({ redirectUri: window.location.origin });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Login failed');
+      }
+
+      // Store token directly from login response if provided
+      if (data.token) {
+        localStorage.setItem('marketplace_auth_token', data.token);
+      }
+
+      // Refresh auth status after successful login
+      await checkAuthStatus();
+      return { success: true };
+    } catch (error) {
+      console.error('Login error:', error);
+      return { success: false, error: error.message };
+    }
+  };
+
+  const logout = async () => {
+    try {
+      const response = await fetch('http://localhost:5003/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      // Clear stored token
+      localStorage.removeItem('marketplace_auth_token');
+
+      // Always clear auth state regardless of response
+      setAuth({
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        roles: [],
+        loading: false,
+        token: null
+      });
+
+      // Always redirect to custom login page instead of Keycloak
+      window.location.href = '/login';
+    } catch (error) {
+      console.error('Logout error:', error);
+      
+      // Clear stored token on error
+      localStorage.removeItem('marketplace_auth_token');
+      
+      // Force logout on error
+      setAuth({
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        roles: [],
+        loading: false,
+        token: null
+      });
+      window.location.href = '/login';
+    }
   };
 
   // Helper function to make authenticated API calls
@@ -126,26 +254,26 @@ export function AuthProvider({ children }) {
       ...options.headers,
     };
 
-    if (auth.token) {
-      headers.Authorization = `Bearer ${auth.token}`;
-    }
-
     try {
       const response = await fetch(url, {
         ...options,
         headers,
+        credentials: 'include' // Always include cookies
       });
 
       if (response.status === 401) {
-        // Token expired, try to refresh
-        try {
-          await keycloak.updateToken(30);
-          headers.Authorization = `Bearer ${keycloak.token}`;
-          return fetch(url, { ...options, headers });
-        } catch (error) {
-          keycloak.logout();
-          throw new Error('Session expired');
-        }
+        // Session expired, clear token and redirect to login
+        localStorage.removeItem('marketplace_auth_token');
+        setAuth({
+          isInitialized: true,
+          isAuthenticated: false,
+          user: null,
+          roles: [],
+          loading: false,
+          token: null
+        });
+        window.location.href = '/login';
+        throw new Error('Session expired');
       }
 
       return response;
@@ -156,7 +284,14 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ ...auth, login, logout, apiCall }}>
+    <AuthContext.Provider value={{ 
+      ...auth, 
+      loginWithSocial, 
+      loginWithCredentials,
+      logout, 
+      apiCall,
+      checkAuthStatus
+    }}>
       {children}
     </AuthContext.Provider>
   );

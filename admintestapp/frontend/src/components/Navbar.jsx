@@ -9,7 +9,7 @@ export function Navbar() {
 
   const handleLogout = () => {
     auth.logout();
-    navigate('/login');
+    // Note: auth.logout() handles the redirect internally
   };
 
   return (

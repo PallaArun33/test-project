@@ -12,15 +12,20 @@ export function Home() {
   }
 
   if (auth.isAuthenticated) {
+    const displayName = auth.user?.username || auth.user?.firstName 
+      ? `${auth.user?.firstName || ''} ${auth.user?.lastName || ''}`.trim()
+      : 'User';
+
     return (
       <Layout>
         <div className="home-content">
           <h1>Welcome to Marketplace</h1>
           <div className="welcome-card">
-            <h2>Hello, {auth.user?.preferred_username}!</h2>
+            <h2>Hello, {displayName}!</h2>
             <div className="user-info">
-              <p><strong>Email:</strong> {auth.user?.email}</p>
-              <p><strong>Roles:</strong> {auth.user?.realm_access?.roles?.join(', ') || 'None'}</p>
+              <p><strong>Email:</strong> {auth.user?.email || 'Not available'}</p>
+              <p><strong>Username:</strong> {auth.user?.username || 'Not available'}</p>
+              <p><strong>Roles:</strong> {auth.roles?.join(', ') || 'None'}</p>
             </div>
             <p>Use the sidebar to navigate to different sections of the marketplace.</p>
           </div>

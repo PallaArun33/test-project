@@ -9,8 +9,12 @@ export function Navbar() {
 
   const handleLogout = () => {
     auth.logout();
-    navigate('/login');
+    // Note: auth.logout() handles the redirect internally
   };
+
+  const displayName = auth.user?.username || auth.user?.firstName 
+    ? `${auth.user?.firstName || ''} ${auth.user?.lastName || ''}`.trim()
+    : 'User';
 
   return (
     <nav className="navbar">
@@ -19,7 +23,7 @@ export function Navbar() {
           <h2>Marketplace Dashboard</h2>
         </div>
         <div className="navbar-user">
-          <span className="user-name">{auth.user?.preferred_username}</span>
+          <span className="user-name">{displayName}</span>
           <button className="logout-btn" onClick={handleLogout}>
             Logout
           </button>

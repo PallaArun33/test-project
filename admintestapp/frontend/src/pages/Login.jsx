@@ -1,6 +1,7 @@
 import { useState, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../AuthContext';
+import SocialLoginButton from '../components/SocialLoginButton';
 import '../styles/Auth.css';
 
 export default function Login() {
@@ -9,7 +10,36 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const auth = useContext(AuthContext);
+  const { loginWithSocial, loginWithCredentials } = useContext(AuthContext);
+
+  // Check for OAuth errors in URL
+  useState(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const oauthError = urlParams.get('error');
+    if (oauthError) {
+      switch (oauthError) {
+        case 'oauth_failed':
+          setError('Social login failed. Please try again.');
+          break;
+        case 'no_code':
+          setError('Authorization failed. Please try again.');
+          break;
+        case 'state_mismatch':
+          setError('Security validation failed. Please try again.');
+          break;
+        case 'callback_failed':
+          setError('Login process failed. Please try again.');
+          break;
+        case 'auth_setup_failed':
+          setError('Authentication service is not properly configured. Please use manual login or contact support.');
+          break;
+        default:
+          setError('Login failed. Please try again.');
+      }
+      // Clean URL
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,33 +47,24 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5001/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username, password }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || 'Login failed');
-        setLoading(false);
-        return;
+      const result = await loginWithCredentials(username, password);
+      
+      if (result.success) {
+        navigate('/dashboard');
+      } else {
+        setError(result.error || 'Login failed');
       }
-
-      // Store token in localStorage
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-
-      // Reload page to trigger AuthContext update
-      window.location.href = '/home';
     } catch (err) {
       setError('An error occurred. Please try again.');
       console.error('Login error:', err);
+    } finally {
       setLoading(false);
     }
+  };
+
+  const handleSocialLogin = (provider) => {
+    setError('');
+    loginWithSocial(provider);
   };
 
   // Quick login with hardcoded credentials
@@ -52,31 +73,17 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5001/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username: 'Peter', password: 'password123' }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || 'Login failed');
-        setLoading(false);
-        return;
+      const result = await loginWithCredentials('John', 'Admin123!');
+      
+      if (result.success) {
+        navigate('/dashboard');
+      } else {
+        setError(result.error || 'Login failed');
       }
-
-      // Store token in localStorage
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-
-      // Reload page to trigger AuthContext update
-      window.location.href = '/home';
     } catch (err) {
       setError('An error occurred. Please try again.');
       console.error('Login error:', err);
+    } finally {
       setLoading(false);
     }
   };
@@ -88,6 +95,48 @@ export default function Login() {
         
         {error && <div className="error-message">{error}</div>}
 
+        {/* Social Login Buttons */}
+        <div className="social-login-section" style={{ marginBottom: '24px' }}>
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'center', 
+            gap: '16px',
+            marginBottom: '16px' 
+          }}>
+            <SocialLoginButton 
+              provider="google" 
+              onClick={handleSocialLogin}
+              disabled={loading}
+            />
+            <SocialLoginButton 
+              provider="facebook" 
+              onClick={handleSocialLogin}
+              disabled={loading}
+            />
+          </div>
+          <p style={{ 
+            textAlign: 'center', 
+            fontSize: '14px', 
+            color: '#666',
+            margin: '8px 0 0 0'
+          }}>
+            Click to login with Google or Facebook
+          </p>
+        </div>
+
+        {/* Divider */}
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          margin: '24px 0',
+          color: '#666'
+        }}>
+          <div style={{ flex: 1, height: '1px', backgroundColor: '#ddd' }}></div>
+          <span style={{ padding: '0 16px', fontSize: '14px' }}>or</span>
+          <div style={{ flex: 1, height: '1px', backgroundColor: '#ddd' }}></div>
+        </div>
+
+        {/* Manual Login Form */}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="username">Username</label>
@@ -134,7 +183,7 @@ export default function Login() {
               width: '100%'
             }}
           >
-            Quick Login (Peter)
+            Quick Login (John)
           </button>
         </div>
 

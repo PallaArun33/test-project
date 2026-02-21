@@ -1,6 +1,7 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../AuthContext';
 import { Layout } from '../components/Layout';
+import { AdminDashboardEmbed } from '../components/AdminDashboardEmbed';
 
 export function Dashboard() {
   const auth = useContext(AuthContext);
@@ -10,9 +11,9 @@ export function Dashboard() {
   const [userInfo, setUserInfo] = useState(null);
 
   useEffect(() => {
-    if (auth.token) {
+    if (auth.isAuthenticated && auth.user) {
       // Fetch protected resource
-      auth.apiCall('http://localhost:5002/api/protected')
+      auth.apiCall('http://localhost:5003/api/protected')
         .then((res) => res.json())
         .then((data) => {
           if (data.error) {
@@ -28,7 +29,7 @@ export function Dashboard() {
         });
 
       // Fetch user info
-      auth.apiCall('http://localhost:5002/api/user')
+      auth.apiCall('http://localhost:5003/api/user')
         .then((res) => res.json())
         .then((data) => {
           setUserInfo(data);
@@ -36,8 +37,11 @@ export function Dashboard() {
         .catch((err) => {
           console.error('Error fetching user info:', err);
         });
+    } else if (auth.isInitialized && !auth.isAuthenticated) {
+      // User is not authenticated, stop loading
+      setLoading(false);
     }
-  }, [auth.token, auth.apiCall]);
+  }, [auth.isAuthenticated, auth.user, auth.isInitialized, auth.apiCall]);
 
   if (loading) {
     return <Layout><p>Loading protected resource...</p></Layout>;
@@ -51,10 +55,10 @@ export function Dashboard() {
 
         <div className="user-info">
           <h2>User Information</h2>
-          <p><strong>Username:</strong> {auth.user?.preferred_username || userInfo?.username}</p>
+          <p><strong>Username:</strong> {auth.user?.username || userInfo?.username}</p>
           <p><strong>Email:</strong> {auth.user?.email || userInfo?.email}</p>
-          <p><strong>User ID:</strong> {auth.user?.sub}</p>
-          <p><strong>Roles:</strong> {(auth.user?.realm_access?.roles || userInfo?.roles || []).join(', ') || 'None'}</p>
+          <p><strong>User ID:</strong> {auth.user?.id}</p>
+          <p><strong>Roles:</strong> {(auth.roles || userInfo?.roles || []).join(', ') || 'None'}</p>
         </div>
 
         {userInfo && (
@@ -76,17 +80,8 @@ export function Dashboard() {
           </div>
         )}
 
-        <div style={{ marginTop: '20px' }}>
-          <button
-            onClick={() => {
-              // Pass token via URL parameter for cross-app authentication
-              window.open(`http://localhost:3001/dashboard?crossAppToken=${encodeURIComponent(auth.token)}`, '_blank');
-            }}
-            style={{ marginRight: '10px', background: '#007bff', color: 'white', padding: '10px 20px', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-          >
-            Go to Admin Dashboard
-          </button>
-        </div>
+        {/* Embedded Admin Dashboard */}
+        <AdminDashboardEmbed />
       </div>
     </Layout>
   );

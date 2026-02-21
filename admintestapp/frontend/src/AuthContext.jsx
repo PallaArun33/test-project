@@ -1,5 +1,4 @@
 import React, { createContext, useState, useEffect, useRef } from 'react';
-import keycloak from './keycloak';
 
 export const AuthContext = createContext();
 
@@ -8,7 +7,8 @@ export function AuthProvider({ children }) {
     isInitialized: false,
     isAuthenticated: false,
     user: null,
-    token: null,
+    loading: true,
+    token: null // Add token to state for iframe mode
   });
   const initStarted = useRef(false);
 
@@ -19,104 +19,278 @@ export function AuthProvider({ children }) {
     }
     initStarted.current = true;
 
-    // Check if coming from marketplace app with cross-app token in URL
+    // Check for OAuth callback with state verification
     const urlParams = new URLSearchParams(window.location.search);
-    const crossAppToken = urlParams.get('crossAppToken');
+    const state = urlParams.get('state');
+    const authSuccess = urlParams.get('auth');
+    
+    if (state) {
+      // Verify state parameter
+      const storedState = sessionStorage.getItem('oauth_state');
+      if (state !== storedState) {
+        console.error('OAuth state mismatch');
+        window.location.href = '/login?error=state_mismatch';
+        return;
+      }
+      // Clear stored state
+      sessionStorage.removeItem('oauth_state');
+    }
 
-    if (crossAppToken) {
-      // Exchange the marketplace token for an admin token via backend
-      fetch('http://localhost:5001/api/auth/cross-app-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: crossAppToken }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.token) {
-            const decodedToken = JSON.parse(atob(data.token.split('.')[1]));
+    // Clean URL if it has OAuth parameters
+    if (state || authSuccess) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    checkAuthStatus();
+  }, []);
+
+  const checkAuthStatus = async () => {
+    try {
+      // First check if there's a crossAppToken in URL parameters
+      const urlParams = new URLSearchParams(window.location.search);
+      const crossAppToken = urlParams.get('crossAppToken');
+      
+      if (crossAppToken) {
+        console.log('Found crossAppToken in URL, attempting verification...');
+        // Verify the cross-app token with the backend
+        try {
+          const verifyResponse = await fetch('http://localhost:5004/api/auth/cross-app-verify', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ token: crossAppToken })
+          });
+
+          if (verifyResponse.ok) {
+            const verifyData = await verifyResponse.json();
+            console.log('Cross-app token verification successful:', verifyData);
+            
+            // Store the admin token in localStorage for future use
+            localStorage.setItem('admin_auth_token', verifyData.token);
+            
+            // Store the token for iframe mode and set authenticated state
             setAuth({
               isInitialized: true,
               isAuthenticated: true,
-              user: decodedToken,
-              token: data.token,
+              user: {
+                ...verifyData.user,
+                realm_access: { roles: ['admin'] } // Ensure admin role for cross-app users
+              },
+              loading: false,
+              token: verifyData.token
             });
+            
+            // Remove the token from URL to clean it up
+            const newUrl = new URL(window.location);
+            newUrl.searchParams.delete('crossAppToken');
+            window.history.replaceState({}, '', newUrl);
+            return; // Exit early since we're authenticated via cross-app token
           } else {
-            console.error('Cross-app verification failed:', data.error);
-            setAuth((prev) => ({ ...prev, isInitialized: true }));
+            const errorText = await verifyResponse.text();
+            console.error('Cross-app token verification failed:', verifyResponse.status, errorText);
           }
-          // Clean the URL - remove crossAppToken parameter
-          const cleanUrl = window.location.pathname;
-          window.history.replaceState({}, '', cleanUrl);
-        })
-        .catch((error) => {
-          console.error('Cross-app verification error:', error);
-          setAuth((prev) => ({ ...prev, isInitialized: true }));
-          const cleanUrl = window.location.pathname;
-          window.history.replaceState({}, '', cleanUrl);
-        });
-      return;
-    }
+        } catch (error) {
+          console.error('Cross-app token verification error:', error);
+        }
+      }
 
-    // Check if user is already logged in via localStorage (hardcoded user)
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
+      // Check if we have a stored admin token
+      const storedToken = localStorage.getItem('admin_auth_token');
+      if (storedToken) {
+        // Try to use the stored token
+        try {
+          const response = await fetch('http://localhost:5004/auth/me', {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${storedToken}`
+            }
+          });
 
-    if (storedToken && storedUser) {
-      try {
-        const decodedToken = JSON.parse(atob(storedToken.split('.')[1]));
+          if (response.ok) {
+            const data = await response.json();
+            console.log('Stored token verification successful:', data);
+            setAuth({
+              isInitialized: true,
+              isAuthenticated: true,
+              user: {
+                ...data.user,
+                realm_access: { roles: data.roles || ['admin'] }
+              },
+              loading: false,
+              token: storedToken
+            });
+            return;
+          } else {
+            // Token is invalid, remove it
+            localStorage.removeItem('admin_auth_token');
+          }
+        } catch (error) {
+          console.error('Stored token verification failed:', error);
+          localStorage.removeItem('admin_auth_token');
+        }
+      }
+
+      // Check authentication status via /auth/me endpoint
+      // This will check for HttpOnly session cookie
+      const response = await fetch('http://localhost:5004/auth/me', {
+        method: 'GET',
+        credentials: 'include', // Include cookies
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log('Auth check successful:', data);
         setAuth({
           isInitialized: true,
           isAuthenticated: true,
-          user: decodedToken,
-          token: storedToken,
+          user: {
+            ...data.user,
+            realm_access: { roles: data.roles || ['admin'] } // Ensure roles are available
+          },
+          loading: false,
+          token: null // No token needed for cookie-based auth
         });
-        return;
-      } catch (error) {
-        console.error('Error parsing stored token:', error);
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-      }
-    }
-
-    // Try Keycloak initialization
-    keycloak
-      .init({
-        onLoad: 'check-sso',
-        silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
-        pkceMethod: 'S256'
-      })
-      .then((authenticated) => {
+      } else {
+        // Not authenticated
         setAuth({
           isInitialized: true,
-          isAuthenticated: authenticated,
-          user: authenticated ? keycloak.tokenParsed : null,
-          token: authenticated ? keycloak.token : null,
+          isAuthenticated: false,
+          user: null,
+          loading: false,
+          token: null
         });
-      })
-      .catch(() => {
-        setAuth((prev) => ({ ...prev, isInitialized: true }));
+      }
+    } catch (error) {
+      console.error('Auth check failed:', error);
+      setAuth({
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        loading: false,
+        token: null
       });
-  }, []);
-
-  const login = () => {
-    keycloak.login();
+    }
   };
 
-  const logout = () => {
-    // Clear localStorage
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+  const loginWithSocial = (provider) => {
+    // Generate state for security
+    const state = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    
+    // Store state in sessionStorage for verification
+    sessionStorage.setItem('oauth_state', state);
+    
+    // Redirect directly to Keycloak's authentication with identity provider hint
+    if (provider === 'google') {
+      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
+        `?client_id=admin-test-client` +
+        `&redirect_uri=${encodeURIComponent('http://localhost:5004/auth/callback')}` +
+        `&response_type=code` +
+        `&scope=openid%20profile%20email` +
+        `&state=${state}` +
+        `&kc_idp_hint=google`;
+      
+      window.location.href = keycloakAuthUrl;
+    } else if (provider === 'facebook') {
+      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
+        `?client_id=admin-test-client` +
+        `&redirect_uri=${encodeURIComponent('http://localhost:5004/auth/callback')}` +
+        `&response_type=code` +
+        `&scope=openid%20profile%20email` +
+        `&state=${state}` +
+        `&kc_idp_hint=facebook`;
+      
+      window.location.href = keycloakAuthUrl;
+    } else {
+      // Fallback to backend endpoint for other providers or demo mode
+      const isDemoMode = true; // Set to false when Keycloak is properly configured
+      
+      if (isDemoMode) {
+        window.location.href = `http://localhost:5004/auth/demo-${provider}`;
+      } else {
+        // Redirect to backend social login endpoint
+        window.location.href = `http://localhost:5004/auth/${provider}`;
+      }
+    }
+  };
 
-    // Clear auth state
-    setAuth({
-      isInitialized: true,
-      isAuthenticated: false,
-      user: null,
-      token: null,
-    });
+  const loginWithCredentials = async (username, password) => {
+    try {
+      const response = await fetch('http://localhost:5004/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+      });
 
-    // Logout from Keycloak with redirect
-    keycloak.logout({ redirectUri: window.location.origin });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Login failed');
+      }
+
+      // Store token directly from login response if provided
+      if (data.token) {
+        localStorage.setItem('admin_auth_token', data.token);
+      }
+
+      // Refresh auth status after successful login
+      await checkAuthStatus();
+      return { success: true };
+    } catch (error) {
+      console.error('Login error:', error);
+      return { success: false, error: error.message };
+    }
+  };
+
+  const logout = async () => {
+    try {
+      const response = await fetch('http://localhost:5004/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      // Clear stored token
+      localStorage.removeItem('admin_auth_token');
+
+      // Always clear auth state regardless of response
+      setAuth({
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        loading: false,
+        token: null
+      });
+
+      // Always redirect to custom login page instead of Keycloak
+      window.location.href = '/login';
+    } catch (error) {
+      console.error('Logout error:', error);
+      
+      // Clear stored token on error
+      localStorage.removeItem('admin_auth_token');
+      
+      // Force logout on error
+      setAuth({
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        loading: false,
+        token: null
+      });
+      window.location.href = '/login';
+    }
   };
 
   // Helper function to make authenticated API calls
@@ -126,6 +300,7 @@ export function AuthProvider({ children }) {
       ...options.headers,
     };
 
+    // If we have a token (iframe mode), use Bearer authentication
     if (auth.token) {
       headers.Authorization = `Bearer ${auth.token}`;
     }
@@ -134,18 +309,21 @@ export function AuthProvider({ children }) {
       const response = await fetch(url, {
         ...options,
         headers,
+        credentials: 'include' // Always include cookies
       });
 
       if (response.status === 401) {
-        // Token expired, try to refresh
-        try {
-          await keycloak.updateToken(30);
-          headers.Authorization = `Bearer ${keycloak.token}`;
-          return fetch(url, { ...options, headers });
-        } catch (error) {
-          keycloak.logout();
-          throw new Error('Session expired');
-        }
+        // Session expired, clear token and redirect to login
+        localStorage.removeItem('admin_auth_token');
+        setAuth({
+          isInitialized: true,
+          isAuthenticated: false,
+          user: null,
+          loading: false,
+          token: null
+        });
+        window.location.href = '/login';
+        throw new Error('Session expired');
       }
 
       return response;
@@ -156,7 +334,14 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ ...auth, login, logout, apiCall }}>
+    <AuthContext.Provider value={{ 
+      ...auth, 
+      loginWithSocial, 
+      loginWithCredentials,
+      logout, 
+      apiCall,
+      checkAuthStatus
+    }}>
       {children}
     </AuthContext.Provider>
   );

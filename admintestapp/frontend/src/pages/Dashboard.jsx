@@ -10,34 +10,33 @@ export function Dashboard() {
   const [userInfo, setUserInfo] = useState(null);
 
   useEffect(() => {
-    if (auth.token) {
-      // Fetch protected resource
-      auth.apiCall('http://localhost:5001/api/protected')
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.error) {
-            setError(data.error);
-          } else {
-            setApiData(data);
-          }
-          setLoading(false);
-        })
-        .catch((err) => {
-          setError(err.message);
-          setLoading(false);
-        });
+    // Always try to fetch data, regardless of token presence (cookie-based auth)
+    // Fetch protected resource
+    auth.apiCall('http://localhost:5004/api/protected')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) {
+          setError(data.error);
+        } else {
+          setApiData(data);
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message);
+        setLoading(false);
+      });
 
-      // Fetch user info
-      auth.apiCall('http://localhost:5001/api/user')
-        .then((res) => res.json())
-        .then((data) => {
-          setUserInfo(data);
-        })
-        .catch((err) => {
-          console.error('Error fetching user info:', err);
-        });
-    }
-  }, [auth.token, auth.apiCall]);
+    // Fetch user info
+    auth.apiCall('http://localhost:5004/api/user')
+      .then((res) => res.json())
+      .then((data) => {
+        setUserInfo(data);
+      })
+      .catch((err) => {
+        console.error('Error fetching user info:', err);
+      });
+  }, [auth.apiCall]);
 
   if (loading) {
     return <Layout><p>Loading protected resource...</p></Layout>;
@@ -80,7 +79,12 @@ export function Dashboard() {
           <button
             onClick={() => {
               // Pass token via URL parameter for cross-app authentication
-              window.open(`http://localhost:3002/dashboard?crossAppToken=${encodeURIComponent(auth.token)}`, '_blank');
+              const token = auth.token || localStorage.getItem('admin_auth_token');
+              if (token) {
+                window.open(`http://localhost:3002/dashboard?crossAppToken=${encodeURIComponent(token)}`, '_blank');
+              } else {
+                alert('No authentication token available for cross-app access');
+              }
             }}
             style={{ marginRight: '10px', background: '#17a2b8', color: 'white', padding: '10px 20px', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
           >
