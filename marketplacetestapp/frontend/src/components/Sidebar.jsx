@@ -3,6 +3,9 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../AuthContext';
 import '../styles/Sidebar.css';
 
+// Environment variables
+const ADMIN_APP_URL = import.meta.env.VITE_ADMIN_APP_URL || 'http://localhost:3001';
+
 export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -23,10 +26,10 @@ export function Sidebar() {
 
   const handleAdminDashboard = () => {
     if (auth.token) {
-      window.open(`http://localhost:3001/dashboard?crossAppToken=${encodeURIComponent(auth.token)}`, '_blank');
+      window.open(`${ADMIN_APP_URL}/dashboard?crossAppToken=${encodeURIComponent(auth.token)}`, '_blank');
     } else {
       // If not logged in, just open admin login page
-      window.open('http://localhost:3001/login', '_blank');
+      window.open(`${ADMIN_APP_URL}/login`, '_blank');
     }
   };
 

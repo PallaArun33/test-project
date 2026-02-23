@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import '../styles/Auth.css';
 
+// Environment variables
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5003';
+
 export default function Register() {
   const [formData, setFormData] = useState({
     email: '',
@@ -41,7 +44,7 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5003/api/auth/register', {
+      const response = await fetch(`${BACKEND_URL}/api/auth/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

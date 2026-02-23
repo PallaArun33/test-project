@@ -173,7 +173,8 @@ class AuthService {
       response_type: 'code',
       scope: 'openid profile email',
       state,
-      kc_idp_hint: provider // 'google' or 'facebook'
+      kc_idp_hint: provider, // 'google' or 'facebook'
+      prompt: 'select_account' // Force account selection
     });
     return `${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/auth?${params.toString()}`;
   }

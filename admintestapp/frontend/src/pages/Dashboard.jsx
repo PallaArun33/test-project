@@ -2,6 +2,10 @@ import React, { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../AuthContext';
 import { Layout } from '../components/Layout';
 
+// Environment variables
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5004';
+const MARKETPLACE_APP_URL = import.meta.env.VITE_MARKETPLACE_APP_URL || 'http://localhost:3002';
+
 export function Dashboard() {
   const auth = useContext(AuthContext);
   const [apiData, setApiData] = useState(null);
@@ -12,7 +16,7 @@ export function Dashboard() {
   useEffect(() => {
     // Always try to fetch data, regardless of token presence (cookie-based auth)
     // Fetch protected resource
-    auth.apiCall('http://localhost:5004/api/protected')
+    auth.apiCall(`${BACKEND_URL}/api/protected`)
       .then((res) => res.json())
       .then((data) => {
         if (data.error) {
@@ -28,7 +32,7 @@ export function Dashboard() {
       });
 
     // Fetch user info
-    auth.apiCall('http://localhost:5004/api/user')
+    auth.apiCall(`${BACKEND_URL}/api/user`)
       .then((res) => res.json())
       .then((data) => {
         setUserInfo(data);
@@ -81,7 +85,7 @@ export function Dashboard() {
               // Pass token via URL parameter for cross-app authentication
               const token = auth.token || localStorage.getItem('admin_auth_token');
               if (token) {
-                window.open(`http://localhost:3002/dashboard?crossAppToken=${encodeURIComponent(token)}`, '_blank');
+                window.open(`${MARKETPLACE_APP_URL}/dashboard?crossAppToken=${encodeURIComponent(token)}`, '_blank');
               } else {
                 alert('No authentication token available for cross-app access');
               }

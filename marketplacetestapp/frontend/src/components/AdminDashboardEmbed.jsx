@@ -2,6 +2,9 @@ import React, { useContext, useState } from 'react';
 import { AuthContext } from '../AuthContext';
 import '../styles/AdminDashboardEmbed.css';
 
+// Environment variables
+const ADMIN_APP_URL = import.meta.env.VITE_ADMIN_APP_URL || 'http://localhost:3001';
+
 export function AdminDashboardEmbed() {
   const auth = useContext(AuthContext);
   const [iframeLoaded, setIframeLoaded] = useState(false);
@@ -20,7 +23,7 @@ export function AdminDashboardEmbed() {
     );
   }
 
-  const adminDashboardUrl = `http://localhost:3001/dashboard?crossAppToken=${encodeURIComponent(auth.token)}`;
+  const adminDashboardUrl = `${ADMIN_APP_URL}/dashboard?crossAppToken=${encodeURIComponent(auth.token)}`;
 
   const handleIframeLoad = () => {
     setIframeLoaded(true);
@@ -59,7 +62,7 @@ export function AdminDashboardEmbed() {
         )}
         {iframeError && (
           <div className="iframe-error">
-            <p>Unable to load Admin Dashboard. Please ensure the admin app is running on localhost:3001</p>
+            <p>Unable to load Admin Dashboard. Please ensure the admin app is running on {ADMIN_APP_URL.replace('http://', '').replace('https://', '')}</p>
             <button onClick={() => window.open(adminDashboardUrl, '_blank')}>
               Open in New Tab
             </button>

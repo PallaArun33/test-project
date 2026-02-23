@@ -1,5 +1,11 @@
 import React, { createContext, useState, useEffect, useRef } from 'react';
 
+// Environment variables
+const KEYCLOAK_URL = import.meta.env.VITE_KEYCLOAK_URL || 'http://localhost:8080';
+const KEYCLOAK_REALM = import.meta.env.VITE_KEYCLOAK_REALM || 'test-realm';
+const KEYCLOAK_CLIENT_ID = import.meta.env.VITE_KEYCLOAK_CLIENT_ID || 'marketplace-test-client';
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5003';
+
 export const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
@@ -54,7 +60,7 @@ export function AuthProvider({ children }) {
       
       // Check authentication status via /auth/me endpoint
       // This will check for HttpOnly session cookie
-      const response = await fetch('http://localhost:5003/auth/me', {
+      const response = await fetch(`${BACKEND_URL}/auth/me`, {
         method: 'GET',
         credentials: 'include', // Include cookies
         headers: {
@@ -73,7 +79,7 @@ export function AuthProvider({ children }) {
         let token = storedToken;
         if (!token) {
           try {
-            const tokenResponse = await fetch('http://localhost:5003/auth/token', {
+            const tokenResponse = await fetch(`${BACKEND_URL}/auth/token`, {
               method: 'GET',
               credentials: 'include',
               headers: {
@@ -147,34 +153,36 @@ export function AuthProvider({ children }) {
     
     // Redirect directly to Keycloak's authentication with identity provider hint
     if (provider === 'google') {
-      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
-        `?client_id=marketplace-test-client` +
-        `&redirect_uri=${encodeURIComponent('http://localhost:5003/auth/callback')}` +
+      const keycloakAuthUrl = `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth` +
+        `?client_id=${KEYCLOAK_CLIENT_ID}` +
+        `&redirect_uri=${encodeURIComponent(`${BACKEND_URL}/auth/callback`)}` +
         `&response_type=code` +
         `&scope=openid%20profile%20email` +
         `&state=${state}` +
-        `&kc_idp_hint=google`;
+        `&kc_idp_hint=google` +
+        `&prompt=select_account`; // Force Google account selection
       
       window.location.href = keycloakAuthUrl;
     } else if (provider === 'facebook') {
-      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
-        `?client_id=marketplace-test-client` +
-        `&redirect_uri=${encodeURIComponent('http://localhost:5003/auth/callback')}` +
+      const keycloakAuthUrl = `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth` +
+        `?client_id=${KEYCLOAK_CLIENT_ID}` +
+        `&redirect_uri=${encodeURIComponent(`${BACKEND_URL}/auth/callback`)}` +
         `&response_type=code` +
         `&scope=openid%20profile%20email` +
         `&state=${state}` +
-        `&kc_idp_hint=facebook`;
+        `&kc_idp_hint=facebook` +
+        `&prompt=select_account`; // Force Facebook account selection
       
       window.location.href = keycloakAuthUrl;
     } else {
       // Fallback to backend endpoint for other providers
-      window.location.href = `http://localhost:5003/auth/${provider}`;
+      window.location.href = `${BACKEND_URL}/auth/${provider}`;
     }
   };
 
   const loginWithCredentials = async (username, password) => {
     try {
-      const response = await fetch('http://localhost:5003/api/auth/login', {
+      const response = await fetch(`${BACKEND_URL}/api/auth/login`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -205,7 +213,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      const response = await fetch('http://localhost:5003/auth/logout', {
+      const response = await fetch(`${BACKEND_URL}/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: {

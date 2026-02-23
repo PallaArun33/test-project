@@ -3,6 +3,9 @@ import { AuthContext } from '../AuthContext';
 import { Layout } from '../components/Layout';
 import { AdminDashboardEmbed } from '../components/AdminDashboardEmbed';
 
+// Environment variables
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5003';
+
 export function Dashboard() {
   const auth = useContext(AuthContext);
   const [apiData, setApiData] = useState(null);
@@ -13,7 +16,7 @@ export function Dashboard() {
   useEffect(() => {
     if (auth.isAuthenticated && auth.user) {
       // Fetch protected resource
-      auth.apiCall('http://localhost:5003/api/protected')
+      auth.apiCall(`${BACKEND_URL}/api/protected`)
         .then((res) => res.json())
         .then((data) => {
           if (data.error) {
@@ -29,7 +32,7 @@ export function Dashboard() {
         });
 
       // Fetch user info
-      auth.apiCall('http://localhost:5003/api/user')
+      auth.apiCall(`${BACKEND_URL}/api/user`)
         .then((res) => res.json())
         .then((data) => {
           setUserInfo(data);

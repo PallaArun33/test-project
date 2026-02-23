@@ -1,5 +1,11 @@
 import React, { createContext, useState, useEffect, useRef } from 'react';
 
+// Environment variables
+const KEYCLOAK_URL = import.meta.env.VITE_KEYCLOAK_URL || 'http://localhost:8080';
+const KEYCLOAK_REALM = import.meta.env.VITE_KEYCLOAK_REALM || 'test-realm';
+const KEYCLOAK_CLIENT_ID = import.meta.env.VITE_KEYCLOAK_CLIENT_ID || 'admin-test-client';
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5004';
+
 export const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
@@ -54,7 +60,7 @@ export function AuthProvider({ children }) {
         console.log('Found crossAppToken in URL, attempting verification...');
         // Verify the cross-app token with the backend
         try {
-          const verifyResponse = await fetch('http://localhost:5004/api/auth/cross-app-verify', {
+          const verifyResponse = await fetch(`${BACKEND_URL}/api/auth/cross-app-verify`, {
             method: 'POST',
             credentials: 'include',
             headers: {
@@ -101,7 +107,7 @@ export function AuthProvider({ children }) {
       if (storedToken) {
         // Try to use the stored token
         try {
-          const response = await fetch('http://localhost:5004/auth/me', {
+          const response = await fetch(`${BACKEND_URL}/auth/me`, {
             method: 'GET',
             credentials: 'include',
             headers: {
@@ -136,7 +142,7 @@ export function AuthProvider({ children }) {
 
       // Check authentication status via /auth/me endpoint
       // This will check for HttpOnly session cookie
-      const response = await fetch('http://localhost:5004/auth/me', {
+      const response = await fetch(`${BACKEND_URL}/auth/me`, {
         method: 'GET',
         credentials: 'include', // Include cookies
         headers: {
@@ -188,9 +194,9 @@ export function AuthProvider({ children }) {
     
     // Redirect directly to Keycloak's authentication with identity provider hint
     if (provider === 'google') {
-      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
-        `?client_id=admin-test-client` +
-        `&redirect_uri=${encodeURIComponent('http://localhost:5004/auth/callback')}` +
+      const keycloakAuthUrl = `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth` +
+        `?client_id=${KEYCLOAK_CLIENT_ID}` +
+        `&redirect_uri=${encodeURIComponent(`${BACKEND_URL}/auth/callback`)}` +
         `&response_type=code` +
         `&scope=openid%20profile%20email` +
         `&state=${state}` +
@@ -198,9 +204,9 @@ export function AuthProvider({ children }) {
       
       window.location.href = keycloakAuthUrl;
     } else if (provider === 'facebook') {
-      const keycloakAuthUrl = `http://localhost:8080/realms/test-realm/protocol/openid-connect/auth` +
-        `?client_id=admin-test-client` +
-        `&redirect_uri=${encodeURIComponent('http://localhost:5004/auth/callback')}` +
+      const keycloakAuthUrl = `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth` +
+        `?client_id=${KEYCLOAK_CLIENT_ID}` +
+        `&redirect_uri=${encodeURIComponent(`${BACKEND_URL}/auth/callback`)}` +
         `&response_type=code` +
         `&scope=openid%20profile%20email` +
         `&state=${state}` +
@@ -212,17 +218,17 @@ export function AuthProvider({ children }) {
       const isDemoMode = true; // Set to false when Keycloak is properly configured
       
       if (isDemoMode) {
-        window.location.href = `http://localhost:5004/auth/demo-${provider}`;
+        window.location.href = `${BACKEND_URL}/auth/demo-${provider}`;
       } else {
         // Redirect to backend social login endpoint
-        window.location.href = `http://localhost:5004/auth/${provider}`;
+        window.location.href = `${BACKEND_URL}/auth/${provider}`;
       }
     }
   };
 
   const loginWithCredentials = async (username, password) => {
     try {
-      const response = await fetch('http://localhost:5004/api/auth/login', {
+      const response = await fetch(`${BACKEND_URL}/api/auth/login`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -253,7 +259,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      const response = await fetch('http://localhost:5004/auth/logout', {
+      const response = await fetch(`${BACKEND_URL}/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: {
